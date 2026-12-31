@@ -591,8 +591,9 @@ class TestLoanRepayment(LendingTestSuite):
 			pluck="posting_date",
 		)
 
+		self.assertTrue(dates)
 		for posting_date in dates:
-			self.assertEqual(posting_date, getdate())
+			self.assertEqual(posting_date, getdate(repayment_entry.value_date))
 
 	def test_loc_loan_unbooked_interest(self):
 		set_loan_accrual_frequency("Daily")
