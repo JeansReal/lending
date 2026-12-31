@@ -114,6 +114,15 @@ class LoanRepayment(LoanController):
 		value_date: DF.Datetime
 	# end: auto-generated types
 
+	def before_naming(self):
+		if not frappe.flags.in_import:
+			self.set_accounting_date()
+
+	def set_accounting_date(self):
+		if not self.value_date:
+			self.value_date = get_datetime()
+		self.posting_date = get_datetime(self.value_date)
+
 	def before_validate(self):
 		self.set_repayment_account()
 
@@ -123,10 +132,7 @@ class LoanRepayment(LoanController):
 			self.check_import_total_amount()
 			return
 
-		self.posting_date = get_datetime()
-
-		if not self.value_date:
-			self.value_date = get_datetime()
+		self.set_accounting_date()
 
 		charges = None
 		if self.get("payable_charges"):

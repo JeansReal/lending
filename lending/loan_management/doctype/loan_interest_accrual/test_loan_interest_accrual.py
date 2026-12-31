@@ -430,6 +430,22 @@ class TestLoanInterestAccrual(LendingTestSuite):
 		)
 		self.assertEqual(schedule_interest, [800, 1500])
 
+		# Historical accrual and demand dates must reach the actual ledger.
+		process_daily_loan_demands(posting_date="2026-01-03", loan=loan.name)
+		for doctype, date_field in (("Loan Interest Accrual", "posting_date"), ("Loan Demand", "demand_date")):
+			rows = frappe.get_all(
+				doctype, {"loan": loan.name, "docstatus": 1}, fields=["name", date_field]
+			)
+			self.assertTrue(rows)
+			booked = 0
+			for row in rows:
+				dates = frappe.get_all(
+					"GL Entry", {"voucher_type": doctype, "voucher_no": row.name}, pluck="posting_date"
+				)
+				booked += len(dates)
+				self.assertTrue(all(date == getdate(row.get(date_field)) for date in dates))
+			self.assertGreater(booked, 0)
+
 	def test_tranche_disbursed_on_31st_for_30_360_convention(self):
 		set_loan_accrual_frequency("Daily")
 		set_interest_day_count_convention("30/360")

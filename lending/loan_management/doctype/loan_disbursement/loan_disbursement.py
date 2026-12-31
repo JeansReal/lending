@@ -100,6 +100,14 @@ class LoanDisbursement(LoanController):
 		withhold_security_deposit: DF.Check
 	# end: auto-generated types
 
+	def before_naming(self):
+		self.set_accounting_date()
+
+	def set_accounting_date(self):
+		if not self.disbursement_date:
+			self.disbursement_date = nowdate()
+		self.posting_date = getdate(self.disbursement_date)
+
 	def autoname(self):
 		if self.is_imported and self.loan_disbursement_id:
 			self.name = self.loan_disbursement_id
@@ -349,10 +357,7 @@ class LoanDisbursement(LoanController):
 		self.set_status()
 
 	def set_missing_values(self):
-		if not self.disbursement_date:
-			self.disbursement_date = nowdate()
-
-		self.posting_date = nowdate()
+		self.set_accounting_date()
 
 		if not self.cost_center:
 			self.cost_center = erpnext.get_default_cost_center(self.company)

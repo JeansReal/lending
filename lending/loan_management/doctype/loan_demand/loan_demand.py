@@ -60,11 +60,17 @@ class LoanDemand(LoanController):
 		waived_amount: DF.Currency
 	# end: auto-generated types
 
+	def before_naming(self):
+		self.set_accounting_date()
+
+	def set_accounting_date(self):
+		self.posting_date = getdate(self.demand_date)
+
 	def validate(self):
 		self.outstanding_amount = flt(self.demand_amount) - flt(self.paid_amount)
 		self.partner_share_allocated = 0
 
-		self.posting_date = getdate()
+		self.set_accounting_date()
 
 		if self.get("loan_partner"):
 			if self.demand_type == "EMI" and self.demand_subtype == "Principal":
