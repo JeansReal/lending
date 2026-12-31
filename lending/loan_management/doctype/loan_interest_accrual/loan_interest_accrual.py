@@ -79,7 +79,7 @@ class LoanInterestAccrual(LoanController):
 		if not self.posting_date:
 			self.posting_date = nowdate()
 
-		self.accrual_date = nowdate()
+		self.accrual_date = getdate(self.posting_date)
 
 		if not self.interest_amount:
 			frappe.throw(_("Interest Amount is mandatory"))
