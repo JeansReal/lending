@@ -100,7 +100,7 @@ class TestLoanDisbursement(LendingTestSuite):
 		)
 		loan.submit()
 
-		# paid 20 days ago, entered today: the GL is dated today
+		# The posting date follows the historical disbursement date.
 		disbursement_date = add_days(nowdate(), -20)
 		disbursement = make_loan_disbursement_entry(
 			loan.name, 50000, disbursement_date=disbursement_date, withhold_security_deposit=True
@@ -117,7 +117,7 @@ class TestLoanDisbursement(LendingTestSuite):
 			query = get_ld_matching_query(account, True, transaction, frappe._dict(date_filters))
 			return disbursement.name in [row.name for row in query.run(as_dict=True)]
 
-		self.assertFalse(is_matched(from_date=disbursement_date, to_date=yesterday))
+		self.assertTrue(is_matched(from_date=disbursement_date, to_date=yesterday))
 		self.assertTrue(is_matched(from_date=disbursement_date, to_date=nowdate()))
 		self.assertTrue(
 			is_matched(
@@ -130,8 +130,8 @@ class TestLoanDisbursement(LendingTestSuite):
 			entries = get_payment_entries_for_bank_clearance(from_date, to_date, account, None, 1, 0)
 			return next((row for row in entries if row.payment_entry == disbursement.name), None)
 
-		self.assertIsNone(get_bank_clearance_row(disbursement_date, yesterday))
-		self.assertEqual(get_bank_clearance_row(nowdate(), nowdate()).credit, net_amount)
+		self.assertEqual(get_bank_clearance_row(disbursement_date, yesterday).credit, net_amount)
+		self.assertIsNone(get_bank_clearance_row(nowdate(), nowdate()))
 
 		def get_uncleared_entry(report_date):
 			filters = frappe._dict(account=account, report_date=report_date)
@@ -143,15 +143,14 @@ class TestLoanDisbursement(LendingTestSuite):
 			return get_amounts_not_reflected_in_system_for_bank_reconciliation_statement(filters)
 
 		# not cleared: counted from the GL date, for the net amount
-		self.assertIsNone(get_uncleared_entry(yesterday))
-		row = get_uncleared_entry(nowdate())
+		row = get_uncleared_entry(yesterday)
 		self.assertEqual(flt(row.credit - row.debit), net_amount)
 
-		# cleared before the GL date: paid out by the bank but not in the GL yet
+		# Already reflected in the GL on the historical disbursement date.
 		not_reflected_before = get_not_reflected(yesterday)
 		disbursement.db_set("clearance_date", disbursement_date)
 
-		self.assertEqual(flt(get_not_reflected(yesterday) - not_reflected_before), -net_amount)
+		self.assertEqual(get_not_reflected(yesterday), not_reflected_before)
 		self.assertIsNone(get_uncleared_entry(nowdate()))
 
 		# not counted once this bank is not its Disbursement Account
@@ -169,15 +168,17 @@ class TestLoanDisbursement(LendingTestSuite):
 		)
 		loan.submit()
 
-		# before version 16 the GL was posted on the Disbursement Date, not the Posting Date
+		# The native posting must retain the original disbursement date.
 		disbursement_date = add_days(nowdate(), -20)
 		disbursement = make_loan_disbursement_entry(loan.name, 50000, disbursement_date=disbursement_date)
-		frappe.db.set_value(
+		self.assertEqual(getdate(disbursement.posting_date), getdate(disbursement_date))
+		dates = frappe.get_all(
 			"GL Entry",
 			{"voucher_type": "Loan Disbursement", "voucher_no": disbursement.name},
-			"posting_date",
-			disbursement_date,
+			pluck="posting_date",
 		)
+		self.assertTrue(dates)
+		self.assertTrue(all(date == getdate(disbursement_date) for date in dates))
 		account = disbursement.disbursement_account
 
 		def get_bank_clearance_row(from_date, to_date):
